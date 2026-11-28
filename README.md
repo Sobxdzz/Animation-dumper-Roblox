@@ -12,4 +12,6 @@ how to use
 
 enjoy! 
 
+# NAME THE MODULE SCRIPT EXACTLY "AnimDump"
+
 (better readme coming soon when I stop being lazy) 
