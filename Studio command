@@ -1,0 +1,55 @@
+local HttpService = game:GetService("HttpService")
+local ChangeHistoryService = game:GetService("ChangeHistoryService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local raw = require(game.ServerStorage.AnimDump)
+
+-- paste the rest of the rebuilder from here down, replacing RAW_JSON with raw
+local function parseEnum(enumName, enumType, fallback)
+	if typeof(enumName) ~= "string" then return fallback end
+	local shortName = enumName:match("%.([^%.]+)$") or enumName
+	local ok, result = pcall(function() return (enumType :: any)[shortName] end)
+	return if ok and result then result else fallback
+end
+local function cfFrom12(cf)
+	local x,y,z = cf[1] or 0,cf[2] or 0,cf[3] or 0
+	local r00,r01,r02 = cf[4] or 1,cf[5] or 0,cf[6] or 0
+	local r10,r11,r12 = cf[7] or 0,cf[8] or 1,cf[9] or 0
+	local r20,r21,r22 = cf[10] or 0,cf[11] or 0,cf[12] or 1
+	return CFrame.fromMatrix(Vector3.new(x,y,z), Vector3.new(r00,r10,r20), Vector3.new(r01,r11,r21), Vector3.new(r02,r12,r22))
+end
+local function makePose(pd)
+	local p = Instance.new("Pose")
+	p.Name = tostring(pd.name or "Pose")
+	p.Weight = tonumber(pd.weight) or 1
+	p.CFrame = typeof(pd.cf) == "table" and cfFrom12(pd.cf) or CFrame.identity
+	p.EasingDirection = parseEnum(pd.ease_direction, Enum.PoseEasingDirection, Enum.PoseEasingDirection.In)
+	p.EasingStyle = parseEnum(pd.ease_style, Enum.PoseEasingStyle, Enum.PoseEasingStyle.Linear)
+	return p
+end
+local ok, kfs = pcall(function() return HttpService:JSONDecode(raw) end)
+if not ok then warn(kfs) return end
+ChangeHistoryService:SetWaypoint("BeforeRebuild")
+local seq = Instance.new("KeyframeSequence")
+seq.Name = "RebuiltKeyframeSequence"
+seq.Loop = false
+seq.Priority = Enum.AnimationPriority.Action
+for i, kfData in ipairs(kfs) do
+	local kf = Instance.new("Keyframe")
+	kf.Name = string.format("Keyframe_%02d", i)
+	kf.Time = tonumber(kfData.time) or 0
+	if typeof(kfData.poses) == "table" then
+		local pm = {}
+		for _, pd in ipairs(kfData.poses) do pm[tostring(pd.name)] = pd end
+		local rootPose = makePose(pm["HumanoidRootPart"] or {name="HumanoidRootPart",weight=0,cf={0,0,0,1,0,0,0,1,0,0,0,1}})
+		rootPose.Parent = kf
+		local torsoPose = makePose(pm["Torso"] or {name="Torso",weight=1,cf={0,0,0,1,0,0,0,1,0,0,0,1}})
+		torsoPose.Parent = rootPose
+		for _, limb in ipairs({"Left Arm","Right Arm","Left Leg","Right Leg","Head"}) do
+			if pm[limb] then makePose(pm[limb]).Parent = torsoPose end
+		end
+	end
+	kf.Parent = seq
+end
+seq.Parent = ReplicatedStorage
+ChangeHistoryService:SetWaypoint("AfterRebuild")
+print("done — " .. #kfs .. " keyframes")
